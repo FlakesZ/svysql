@@ -219,11 +219,12 @@ When two intervals overlap a lot, do not read much into which state comes first.
 
 ## When this is not the right tool
 
-- **Regression, medians or tests:** use `survey`.
+- **Regression or tests for tables:** use `survey`.
 - **One quarter and a few estimates:** `survey` is fine if the data fits in memory.
-- **Change between quarters:** `svysql` gives each quarter its own standard error, but not
-  the standard error of the difference. The same homes are interviewed in several
-  quarters, so the estimates are not independent.
+- **Change between quarters:** `svysql_diff()` compares groups inside a quarter, such as
+  women and men. Between quarters its standard error is only approximate. The same homes
+  are interviewed in several quarters, but in 2025 the replicate weights of each quarter
+  behaved as separate draws when I checked, so they do not show that overlap.
 
 ```{r close, include=FALSE}
 dbDisconnect(con, shutdown = TRUE)

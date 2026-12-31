@@ -814,14 +814,11 @@ comes first.</p>
 <div id="when-this-is-not-the-right-tool" class="section level2">
 <h2>When this is not the right tool</h2>
 <ul>
-<li><strong>Regression, medians or tests:</strong> use
+<li><strong>Regression or tests for tables:</strong> use
 <code>survey</code>.</li>
 <li><strong>One quarter and a few estimates:</strong>
 <code>survey</code> is fine if the data fits in memory.</li>
-<li><strong>Change between quarters:</strong> <code>svysql</code> gives
-each quarter its own standard error, but not the standard error of the
-difference. The same homes are interviewed in several quarters, so the
-estimates are not independent.</li>
+<li><strong>Change between quarters:</strong> <code>svysql_diff()</code> compares groups inside a quarter, such as women and men. Between quarters its standard error is only approximate. The same homes are interviewed in several quarters, but in 2025 the replicate weights of each quarter behaved as separate draws when I checked, so they do not show that overlap.</li>
 </ul>
 <pre class="r"><code>sessionInfo()</code></pre>
 <pre><code>## R version 4.4.3 (2025-02-28 ucrt)
