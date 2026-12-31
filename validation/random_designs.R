@@ -95,7 +95,8 @@ for (i in seq_len(n_sim)) {
       compare("ratio se", r$se, unname(c(SE(b))), i, sy)
     }
     v <- dom$variables
-    if (sum(weights(dom) > 0 & !is.na(v$k)) == 0) return()
+    # model.matrix() in survey needs two categories
+    if (nlevels(d$k) < 2 || sum(weights(dom) > 0 & !is.na(v$k)) == 0) return()
     r <- svysql_prop(a, "k", where = where, na_rm = TRUE)
     b <- svymean(~k, dom, na.rm = TRUE)
     names(b) <- sub("^k", "", names(b)); at <- match(r$level, names(b))
@@ -151,8 +152,11 @@ for (i in seq_len(n_sim)) {
         z <- quiet(svytotal(~y, sj)); q <- svysql_total(b, "y", where = "keep", na_rm = TRUE)
         compare("replicate total se", q$se, unname(c(SE(z))), i,
                 sum(d$w) * max(abs(d$y), na.rm = TRUE) * 1e-3)
-        sk <- subset(j, !is.na(k)); z <- svymean(~k, sk); q <- svysql_prop(b, "k", na_rm = TRUE)
-        compare("replicate prop se", q$se, unname(c(SE(z)))[match(paste0("k", q$level), names(coef(z)))], i)
+        sk <- subset(j, !is.na(k))
+        if (nlevels(d$k) > 1) {
+          z <- svymean(~k, sk); q <- svysql_prop(b, "k", na_rm = TRUE)
+          compare("replicate prop se", q$se, unname(c(SE(z)))[match(paste0("k", q$level), names(coef(z)))], i)
+        }
         z <- svyratio(~y, ~x, subset(j, !is.na(y + x))); q <- svysql_ratio(b, "y", "x", na_rm = TRUE)
         compare("replicate ratio se", q$se, unname(c(SE(z))), i, max(abs(d$y), na.rm = TRUE) * 1e-3)
         feats <- c(feats, paste("replicates", type, if (mse) "mse"))

@@ -36,7 +36,8 @@ test_that("all the ways to point to the data agree", {
   skip_if_not_installed("dplyr")
   # duckdb warns when dbplyr is not recent
   tb <- suppressWarnings(dplyr::filter(dplyr::tbl(con, "t"), y > 1))
-  r <- svysql_total(svysql_design(tb, weights = "w", ids = "psu", strata = "h"), "y", "k")
+  d <- suppressWarnings(svysql_design(tb, weights = "w", ids = "psu", strata = "h"))
+  r <- svysql_total(d, "y", "k")
   expect_equal(r$estimate, c(30, 10))
   expect_error(svysql_design(tb, "t", "w"), "Leave `from` out")
 })
@@ -227,4 +228,21 @@ test_that("printing", {
   t2 <- transform(tiny, r1 = w, r2 = w)
   DBI::dbWriteTable(con, "t2", t2)
   expect_output(print(svysql_repdesign(con, "t2", "w", c("r1", "r2"), "BRR")), "2 replicates")
+})
+
+test_that("many replicates, checked against the formula in R", {
+  n <- 400
+  R <- 300
+  k <- seq_len(n * R)
+  w <- matrix(1 + (k * 7919) %% 13, n, R, dimnames = list(NULL, paste0("r", 1:R)))
+  t <- data.frame(w = 1 + seq_len(n) %% 5, y = sin(seq_len(n)), g = seq_len(n) %% 2)
+  t$y[c(3, 10)] <- NA
+  con <- local_con(t = cbind(t, w))
+  d <- svysql_repdesign(con, "t", "w", colnames(w), "bootstrap")
+  r <- svysql_mean(d, "y", "g", na_rm = TRUE)
+  for (g in 0:1) {
+    i <- which(t$g == g & !is.na(t$y))
+    theta <- colSums(w[i, ] * t$y[i]) / colSums(w[i, ])
+    expect_equal(r$se[r$g == g], stats::sd(theta), tolerance = 1e-9)
+  }
 })

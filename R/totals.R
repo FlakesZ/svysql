@@ -199,15 +199,18 @@ rep_totals <- function(design, y, x, by, where, centre) {
   g <- keys_as("g", by)
   k <- seq_along(design$repweights)
   rw <- paste0("svysql_w", k)
+  ok <- paste0("(", paste(present_sql(con, c(y, x), types), collapse = " AND "), ")")
+  # Missing rows get y = x = 0 here. A FILTER on each sum would do the same, but then
+  # DuckDB needs memory that grows with the square of the number of replicates.
   rows <- sprintf(
     "SELECT %s FROM %s AS svysql_src %s",
     cols(if (length(g)) sprintf("%s AS %s", quote_id(con, by), g),
+         sprintf("%s AS svysql_ok", ok),
          sprintf("%s AS svysql_w", as_double_sql(con, design$weights)),
          paste(rep_weight_sql(design), "AS", rw),
-         sprintf("%s AS svysql_ok",
-                 paste(present_sql(con, c(y, x), types), collapse = " AND ")),
-         sprintf("%s AS svysql_y", as_double_sql(con, y)),
-         sprintf("%s AS svysql_x", if (is.null(x)) "1.0" else as_double_sql(con, x))),
+         sprintf("CASE WHEN %s THEN %s ELSE 0 END AS svysql_y", ok, as_double_sql(con, y)),
+         sprintf("CASE WHEN %s THEN %s ELSE 0 END AS svysql_x", ok,
+                 if (is.null(x)) "1.0" else as_double_sql(con, x))),
     design$from, where_sql(design, by, where))
   est <- sprintf(
     "SELECT %s FROM svysql_d WHERE svysql_ok GROUP BY ALL",
@@ -215,20 +218,18 @@ rep_totals <- function(design, y, x, by, where, centre) {
   dev <- if (centre) "(svysql_y - svysql_r * svysql_x)" else "svysql_y"
   sums <- sprintf(
     "SELECT %s FROM svysql_d %s GROUP BY ALL",
-    cols(g, count_if("svysql_ok", "n"), count_if("NOT svysql_ok", "nm"),
-         count_if("svysql_ok AND svysql_w > 0", "np"),
-         fsum("svysql_w", "sw", "svysql_ok"),
-         fsum("svysql_w * svysql_y", "swy", "svysql_ok"),
-         fsum("svysql_w * svysql_x", "swx", "svysql_ok"),
-         if (centre) sprintf("coalesce(fsum(%s * svysql_x) FILTER (WHERE svysql_ok), 0) AS svysql_a%d", rw, k),
-         sprintf("coalesce(fsum(%s * %s) FILTER (WHERE svysql_ok), 0) AS svysql_b%d", rw, dev, k)),
+    cols(g, "CAST(coalesce(sum(svysql_ok::INT), 0) AS DOUBLE) AS svysql_n",
+         "CAST(coalesce(sum((NOT svysql_ok)::INT), 0) AS DOUBLE) AS svysql_nm",
+         fsum("svysql_w * svysql_y", "swy"), fsum("svysql_w * svysql_x", "swx"),
+         if (centre) fsum(paste(rw, "* svysql_x"), paste0("a", k)),
+         fsum(sprintf("%s * %s", rw, dev), paste0("b", k))),
     join_sql("svysql_e", g))
   sql <- sprintf(
     paste("WITH svysql_d AS (%s),\nsvysql_e AS (%s),\nsvysql_f AS (%s)\n",
           "SELECT %s FROM svysql_f"),
     rows, est, sums,
     cols(domain_out_sql(g, by, types),
-         sprintf("svysql_%s", c("n", "nm", "np", "sw", "swy", "swx")),
+         sprintf("svysql_%s", c("n", "nm", "swy", "swx")),
          if (centre) paste0("svysql_a", k), paste0("svysql_b", k)))
   tidy_totals(run_query(con, sql), by, design)
 }

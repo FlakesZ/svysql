@@ -1,6 +1,6 @@
 # Comparisons with the survey package, on its own data sets.
 
-same <- function(r, est, se, tolerance = 1e-8) {
+same <- function(r, est, se, tolerance = 1e-9) {
   expect_equal(r$estimate, unname(c(est)), tolerance = tolerance)
   expect_equal(r$se, unname(c(se)), tolerance = tolerance)
 }

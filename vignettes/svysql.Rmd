@@ -1,0 +1,88 @@
+---
+title: "Survey estimates inside DuckDB"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Survey estimates inside DuckDB}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+has <- requireNamespace("duckdb", quietly = TRUE)
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = has)
+```
+
+This vignette uses `toy_survey`, simulated data that comes with the package. It imitates a
+sample of towns inside four strata.
+
+## The design
+
+Point to the data and name the design columns. Nothing is copied to R.
+
+```{r}
+library(svysql)
+con <- DBI::dbConnect(duckdb::duckdb(shared_home = FALSE))
+DBI::dbWriteTable(con, "toy", toy_survey)
+
+design <- svysql_design(con, "toy", weights = "weight", ids = "town",
+                        strata = "stratum", fpc = "n_towns", nest = TRUE)
+design
+```
+
+Town codes restart in each stratum, so `nest = TRUE` is needed. The source can also be a
+file: `DBI::SQL("read_parquet('survey.parquet')")`.
+
+## Estimates by domain
+
+```{r}
+svysql_mean(design, "rooms", by = c("stratum", "age_group"))
+svysql_ratio(design, "food", "income", by = "employed", na_rm = TRUE)
+svysql_prop(design, "transport", by = "age_group", na_rm = TRUE, ci = "logit")
+```
+
+Any number of domains costs one query.
+
+## Why not filter first
+
+Suppose we want the total of household members among people aged 60 or more who walk. Some
+towns have nobody in that group.
+
+```{r}
+domain <- "age_group = '60+' AND transport = 'walk'"
+svysql_total(design, "members", where = domain)[c("estimate", "se", "n")]
+```
+
+Those towns were sampled and contributed zero. If the rows are filtered before the design
+is created, the towns disappear and the standard error is wrong:
+
+```{r}
+filtered <- svysql_design(
+  con, DBI::SQL(paste("SELECT * FROM toy WHERE", domain)),
+  weights = "weight", ids = "town", strata = "stratum", fpc = "n_towns", nest = TRUE,
+  lonely_psu = "remove"
+)
+svysql_total(filtered, "members")[c("estimate", "se", "n")]
+```
+
+## Missing values
+
+By default a domain with missing values gives `NA`, and `n_missing` tells why. With
+`na_rm = TRUE`, those rows are treated as outside the domain.
+
+```{r}
+svysql_mean(design, "income", by = "stratum")
+```
+
+## Degrees of freedom
+
+A domain found in few towns has less information than the whole sample. `df = "domain"`
+counts only the towns and strata where it appears, which widens the interval.
+
+```{r}
+svysql_mean(design, "rooms", where = domain)[c("ci_low", "ci_high", "df")]
+svysql_mean(design, "rooms", where = domain, df = "domain")[c("ci_low", "ci_high", "df")]
+```
+
+```{r}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

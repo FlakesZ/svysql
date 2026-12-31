@@ -294,18 +294,18 @@ svysql_repdesign <- function(con, from = NULL, weights, repweights,
 
   w <- as_double_sql(con, weights)
   bad <- function(x) {
-    sprintf("count(*) FILTER (WHERE NOT %s OR isinf(%s))",
+    sprintf("CAST(sum((NOT %s OR isinf(%s))::INT) AS DOUBLE)",
             present_sql(con, x, types), as_double_sql(con, x))
   }
   chk <- run_query(con, sprintf(
-    paste("SELECT CAST(count(*) AS DOUBLE) AS n, CAST(%s AS DOUBLE) AS naw,",
-          "CAST(count(*) FILTER (WHERE %s < 0) AS DOUBLE) AS neg,",
-          "CAST(%s AS DOUBLE) AS nar FROM %s"),
-    bad(weights), w, paste(bad(repweights), collapse = " + "), src$from))
+    paste("SELECT CAST(count(*) AS DOUBLE) AS n, %s AS naw,",
+          "CAST(sum((%s < 0)::INT) AS DOUBLE) AS neg, %s FROM %s"),
+    bad(weights), w, cols(paste0(bad(repweights), " AS r", seq_len(R))), src$from))
   if (chk$n == 0) stop_("The data has no rows.")
   if (chk$naw > 0) stop_(chk$naw, " row(s) with a missing or infinite weight (`weights`).")
   if (chk$neg > 0) stop_(chk$neg, " row(s) with a negative weight (`weights`).")
-  if (chk$nar > 0) stop_(chk$nar, " missing or infinite value(s) in `repweights`.")
+  nar <- sum(unlist(chk[paste0("r", seq_len(R))]))
+  if (nar > 0) stop_(nar, " missing or infinite value(s) in `repweights`.")
 
   structure(
     list(con = con, from = src$from, types = types, weights = weights,

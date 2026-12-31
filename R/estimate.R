@@ -203,7 +203,6 @@ estimate_number <- function(design, y, x, by, where, na_rm, level, df, deff, sta
   miss <- add(rows$nm)
   sy <- add(rows$swy)
   sx <- add(rows$swx)
-  sw <- add(rows$sw)
   est <- if (centre) sy / sx else sy
   scale2 <- if (centre) sx^2 else 1
 
@@ -219,6 +218,7 @@ estimate_number <- function(design, y, x, by, where, na_rm, level, df, deff, sta
     v <- taylor_variance(rows, rows$dom, n_dom, design) / scale2
     df_dom <- domain_df(rows, n_dom)
     d_eff <- if (!isFALSE(deff)) {
+      sw <- add(rows$sw)
       s2 <- add(rows$e2) / sw
       # all three are compared as the variance of a total of residuals
       design_effect(v * scale2, s2, add(rows$np), sw, sw, deff)
