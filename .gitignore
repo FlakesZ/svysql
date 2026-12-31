@@ -1,0 +1,10 @@
+.Rproj.user
+.Rhistory
+.RData
+*.parquet
+*.duckdb
+*.html
+/doc/
+/Meta/
+*.Rcheck/
+*.tar.gz
