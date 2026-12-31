@@ -99,8 +99,8 @@ million rows. Run it yourself with `Rscript benchmarks/bench.R`.
 - A comparison with survey on hundreds of random designs, in
   `validation/random_designs.R`, with the results in `validation/README.md`.
 
-The formulas come from Särndal, Swensson and Wretman (1992) and Wolter (2007). No code
-was taken from other packages.
+The formulas are the standard ones, covered in textbooks such as Särndal, Swensson and
+Wretman (1992) and Wolter (2007). No code was taken from other packages.
 
 ## Related packages
 
