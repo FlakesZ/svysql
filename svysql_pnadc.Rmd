@@ -1,0 +1,234 @@
+---
+title: "Unemployment in Brazil by state, with correct standard errors, inside DuckDB"
+author: "Walis Martins Ribeiro Junior"
+output:
+  html_document:
+    toc: true
+    df_print: kable
+params:
+  # "simulated": knits in seconds, no download, numbers mean nothing
+  # "download":  downloads the four quarters from IBGE (run once)
+  # "files":     uses the Parquet files saved by a previous "download"
+  data: "simulated"
+  year: 2025
+  folder: "pnadc_parquet"
+  compare_with_survey: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(message = FALSE, warning = FALSE)
+stopifnot(params$data %in% c("simulated", "download", "files"))
+simulated <- params$data == "simulated"
+folder <- if (simulated) file.path(tempdir(), "pnadc_sim") else params$folder
+dir.create(folder, showWarnings = FALSE, recursive = TRUE)
+```
+
+```{r warning-box, echo=FALSE, results="asis", eval=simulated}
+cat("> **Simulated data.** This version was knitted without the real survey.",
+    "The numbers below say nothing about Brazil.\n")
+```
+
+PNAD Contínua is the Brazilian labour force survey. Each quarter has hundreds of
+thousands of rows, and each row has **200 replicate weights**. You need those weights for
+the standard errors, and they are also what fills the memory: 200 columns of numbers
+for every person.
+
+This tutorial estimates the unemployment rate for every state and quarter of a year,
+with standard errors, and never loads the replicate weights into R.
+[`svysql`](https://github.com/FlakesZ/svysql) writes the calculation in SQL and DuckDB runs
+it on the files. I am the author of `svysql`.
+
+```{r packages, eval=FALSE}
+install.packages(c("duckdb", "DBI", "ggplot2", "survey", "PNADcIBGE"))
+remotes::install_github("FlakesZ/svysql")
+```
+
+```{r load}
+library(DBI)
+library(svysql)
+library(ggplot2)
+con <- dbConnect(duckdb::duckdb())
+```
+
+## 1. One Parquet file per quarter
+
+`PNADcIBGE`, by IBGE staff, downloads the microdata. We keep the few columns we need plus
+the weights, and save each quarter to its own file. Only one quarter is in memory at a
+time.
+
+| Column | Meaning |
+|---|---|
+| `UF` | state |
+| `V2007` | sex (1 men, 2 women) |
+| `VD4001` | labour force (1 in, 2 out) |
+| `VD4002` | occupation (1 employed, 2 unemployed) |
+| `V1028` | weight |
+| `V1028001` to `V1028200` | replicate weights |
+
+```{r helpers}
+replicates <- sprintf("V1028%03d", 1:200)
+columns <- c("UF", "V2007", "VD4001", "VD4002")
+
+save_quarter <- function(d, quarter) {
+  d <- as.data.frame(d)[c(columns, "V1028", replicates)]
+  d[columns] <- lapply(d[columns], function(x) as.integer(as.character(x)))
+  d$quarter <- quarter
+  duckdb::duckdb_register(con, "one_quarter", d)
+  file <- file.path(folder, paste0("quarter_", quarter, ".parquet"))
+  dbExecute(con, sprintf("COPY one_quarter TO '%s' (FORMAT parquet)", file))
+  duckdb::duckdb_unregister(con, "one_quarter")
+}
+```
+
+```{r download, eval=params$data == "download"}
+for (q in 1:4) {
+  d <- PNADcIBGE::get_pnadc(params$year, quarter = q, vars = columns,
+                            labels = FALSE, deflator = FALSE, design = FALSE)
+  save_quarter(d, q)
+  rm(d); gc()
+}
+```
+
+```{r simulate, eval=simulated, echo=FALSE}
+set.seed(1)
+states <- c(11:17, 21:29, 31:33, 35, 41:43, 50:53)
+for (q in 1:4) {
+  n_psu <- 540; m <- 20; n <- n_psu * m
+  psu <- rep(seq_len(n_psu), each = m)
+  effect <- rnorm(n_psu, 0, 0.3)[psu]
+  w <- runif(n, 200, 1500)
+  # bootstrap of PSUs, the same draw for everyone in the PSU
+  boot <- matrix(rpois(n_psu * 200, 1), n_psu)[psu, ]
+  d <- data.frame(UF = rep(states, length.out = n_psu)[psu],
+                  V2007 = sample(1:2, n, TRUE),
+                  VD4001 = ifelse(runif(n) < 0.2, NA, 1 + rbinom(n, 1, 0.38)), V1028 = w)
+  d$VD4002 <- ifelse(d$VD4001 %in% 1,
+                     1 + rbinom(n, 1, plogis(-2.6 + effect + 0.3 * (d$V2007 == 2))), NA)
+  d[replicates] <- w * boot
+  save_quarter(d, q)
+}
+```
+
+## 2. Describe the design
+
+Nothing is loaded here. The query only creates one new column: `unemployed` is 1 or 0 for
+people in the labour force, and missing for everyone else.
+
+```{r design}
+source_sql <- sprintf(
+  "(SELECT *,
+      CASE WHEN VD4001 = 1 THEN CAST(VD4002 = 2 AS INTEGER) END AS unemployed
+    FROM read_parquet('%s/quarter_*.parquet'))", folder)
+
+design <- svysql_repdesign(con, SQL(source_sql), weights = "V1028",
+                           repweights = replicates, type = "bootstrap",
+                           mse = TRUE, df = 200)
+design
+```
+
+`type`, `mse` and `df` are the choices that IBGE's own package makes in
+`PNADcIBGE::pnadc_design()`.
+
+## 3. The whole country, then every state
+
+```{r country}
+svysql_mean(design, "unemployed", by = "quarter", na_rm = TRUE)
+```
+
+```{r official, eval=!simulated && params$year == 2025}
+# rates published by IBGE for the four quarters of 2025, in %
+published <- c(7.0, 5.8, 5.6, 5.1)
+country <- svysql_mean(design, "unemployed", by = "quarter", na_rm = TRUE)
+data.frame(quarter = country$quarter, svysql = round(100 * country$estimate, 1), published)
+```
+
+Now every state in every quarter:
+
+```{r estimate}
+time_svysql <- system.time(
+  rates <- svysql_mean(design, "unemployed", by = c("quarter", "UF"), na_rm = TRUE)
+)[["elapsed"]]
+
+head(rates)
+```
+
+That is `r nrow(rates)` estimates with standard errors in
+`r format(round(time_svysql, 1), nsmall = 1)` seconds on this computer.
+
+By sex, only in the last quarter:
+
+```{r sex}
+svysql_mean(design, "unemployed", by = "V2007", where = "quarter = 4", na_rm = TRUE)
+```
+
+`where` is not the same as deleting rows. It defines a group inside the full sample.
+
+## 4. Same numbers as the survey package
+
+Speed is worth nothing if the numbers are wrong. Here is one quarter in
+[`survey`](https://cran.r-project.org/package=survey), the reference for this kind of
+analysis. This step does load the replicate weights into R.
+
+```{r check, eval=params$compare_with_survey}
+one <- dbGetQuery(con, sprintf(
+  "SELECT * FROM %s WHERE quarter = 4 AND unemployed IS NOT NULL", source_sql))
+size <- format(object.size(one), units = "MB")
+time_survey <- system.time({
+  ref_design <- survey::svrepdesign(
+    data = one[c("UF", "unemployed", "V1028")], weights = ~V1028,
+    repweights = as.matrix(one[replicates]),
+    type = "bootstrap", mse = TRUE, df = 200, combined.weights = TRUE)
+  ref <- survey::svyby(~unemployed, ~UF, ref_design, survey::svymean)
+})[["elapsed"]]
+
+ours <- rates[rates$quarter == 4, ]
+ours <- ours[match(ref$UF, ours$UF), ]
+difference <- c(estimate = max(abs(ours$estimate - ref$unemployed)),
+                se = max(abs(ours$se - ref$se)))
+difference
+stopifnot(difference < 1e-8)
+```
+
+The largest difference is a rounding error. That one quarter, with only the people in the
+labour force, takes `r size` in R. `survey` then needed
+`r format(round(time_survey, 1), nsmall = 1)` seconds for its `r nrow(ref)` estimates, without
+counting the time to load the data.
+
+## 5. Plot with the uncertainty
+
+```{r plot, fig.width=7, fig.height=6.5, fig.alt="Unemployment rate by state in the last quarter, with 95% intervals"}
+names_uf <- c("11" = "RO", "12" = "AC", "13" = "AM", "14" = "RR", "15" = "PA", "16" = "AP",
+              "17" = "TO", "21" = "MA", "22" = "PI", "23" = "CE", "24" = "RN", "25" = "PB",
+              "26" = "PE", "27" = "AL", "28" = "SE", "29" = "BA", "31" = "MG", "32" = "ES",
+              "33" = "RJ", "35" = "SP", "41" = "PR", "42" = "SC", "43" = "RS", "50" = "MS",
+              "51" = "MT", "52" = "GO", "53" = "DF")
+last <- rates[rates$quarter == 4, ]
+last$state <- names_uf[as.character(last$UF)]
+
+ggplot(last, aes(100 * estimate, reorder(state, estimate))) +
+  geom_linerange(aes(xmin = 100 * ci_low, xmax = 100 * ci_high), colour = "grey60") +
+  geom_point(size = 2, colour = "#0b6e75") +
+  labs(x = "Unemployment rate (%), with 95% interval", y = NULL,
+       title = if (simulated) "Simulated data, not real rates" else
+         paste("Brazil,", params$year, "fourth quarter"),
+       caption = if (simulated) NULL else "Source: IBGE, PNAD Contínua. Own calculation.") +
+  theme_minimal()
+```
+
+When two intervals overlap a lot, do not read much into which state comes first.
+
+## When this is not the right tool
+
+- **Regression, medians or tests:** use `survey`.
+- **One quarter and a few estimates:** `survey` is fine if the data fits in memory.
+- **Change between quarters:** `svysql` gives each quarter its own standard error, but not
+  the standard error of the difference. The same homes are interviewed in several
+  quarters, so the estimates are not independent.
+
+```{r close, include=FALSE}
+dbDisconnect(con, shutdown = TRUE)
+```
+
+```{r session}
+sessionInfo()
+```
