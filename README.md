@@ -12,6 +12,9 @@ It helps when the survey has millions of rows, when you need many domains at onc
 both. For anything else, use the
 [survey](https://cran.r-project.org/package=survey) package.
 
+**Tutorial with real data and a 1-minute video:**
+[Unemployment in Brazil by state, with correct standard errors](https://flakesz.github.io/svysql/)
+
 ## Install
 
 ```r
