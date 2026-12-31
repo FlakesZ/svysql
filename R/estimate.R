@@ -180,14 +180,36 @@ svysql_prop <- function(design, y, by = NULL, where = NULL, na_rm = FALSE,
 
 estimate_number <- function(design, y, x, by, where, na_rm, level, df, deff, stat, arg) {
   check_args(design, by, na_rm, level, df, deff)
+  check_measure(design, y, x, arg, stat)
+  a <- measure(design, y, x, by, where, centre = stat != "total")
+  v <- measure_variance(a, design)
+  d_eff <- if (!isFALSE(deff)) {
+    sw <- a$add(a$rows$sw)
+    s2 <- a$add(a$rows$e2) / sw
+    # all three are compared as the variance of a total of residuals
+    design_effect(v * a$size^2, s2, a$add(a$rows$np), sw, sw, deff)
+  }
+  se <- sqrt(v)
+  lost <- lost_domains(a, na_rm)
+  a$est[lost] <- NA_real_
+  se[lost] <- NA_real_
+  finish(a$dom, a$est, se, a$n, a$miss, resolve_df(df, design, a$df_dom), level, deff,
+         d_eff)
+}
+
+check_measure <- function(design, y, x, arg, stat) {
   check_columns(y, arg, design$types, 1L)
   check_number(y, arg, design$types)
   if (stat == "ratio") {
     check_columns(x, "den", design$types, 1L)
     check_number(x, "den", design$types)
   }
+}
+
+# Estimates by domain plus what is needed for a variance: rows per domain x stratum, or
+# theta, the centred replicates. size is what the total of residuals is divided by.
+measure <- function(design, y, x, by, where, centre) {
   is_rep <- inherits(design, "svysql_repdesign")
-  centre <- stat != "total"
   tt <- (if (is_rep) rep_totals else taylor_totals)(design, y, x, by, where, centre)
   rows <- tt$rows
   if (any(!is.finite(c(rows$swy, rows$swx)))) {
@@ -198,37 +220,31 @@ estimate_number <- function(design, y, x, by, where, na_rm, level, df, deff, sta
   n_dom <- if (length(by)) nrow(dom) else 1L
   if (!length(by)) dom <- data.frame(row.names = 1L)
   add <- function(v) sum_by(v, rows$dom, n_dom)
-
-  n <- add(rows$n)
-  miss <- add(rows$nm)
   sy <- add(rows$swy)
   sx <- add(rows$swx)
-  est <- if (centre) sy / sx else sy
-  scale2 <- if (centre) sx^2 else 1
-
+  out <- list(dom = dom, n_dom = n_dom, rows = rows, add = add, n = add(rows$n),
+              miss = add(rows$nm), est = if (centre) sy / sx else sy,
+              size = if (centre) sx else rep(1, n_dom))
   if (is_rep) {
     k <- seq_along(design$repweights)
     b <- as.matrix(rows[paste0("b", k)])
     theta <- matrix(NA_real_, n_dom, length(k))
     theta[rows$dom, ] <- if (centre) b / as.matrix(rows[paste0("a", k)]) else b - rows$swy
-    v <- rep_variance(theta, design)
-    df_dom <- d_eff <- NULL
+    out$theta <- theta
   } else {
-    rows$keep <- seq_len(nrow(rows))
-    v <- taylor_variance(rows, rows$dom, n_dom, design) / scale2
-    df_dom <- domain_df(rows, n_dom)
-    d_eff <- if (!isFALSE(deff)) {
-      sw <- add(rows$sw)
-      s2 <- add(rows$e2) / sw
-      # all three are compared as the variance of a total of residuals
-      design_effect(v * scale2, s2, add(rows$np), sw, sw, deff)
-    }
+    out$df_dom <- domain_df(rows, n_dom)
   }
-  se <- sqrt(v)
-  lost <- n == 0 | (miss > 0 & !na_rm) | !is.finite(est)
-  est[lost] <- NA_real_
-  se[lost] <- NA_real_
-  finish(dom, est, se, n, miss, resolve_df(df, design, df_dom), level, deff, d_eff)
+  out
+}
+
+measure_variance <- function(a, design) {
+  if (!is.null(a$theta)) return(rep_variance(a$theta, design))
+  a$rows$keep <- seq_len(nrow(a$rows))
+  taylor_variance(a$rows, a$rows$dom, a$n_dom, design) / a$size^2
+}
+
+lost_domains <- function(a, na_rm) {
+  a$n == 0 | (a$miss > 0 & !na_rm) | !is.finite(a$est)
 }
 
 # v: variance of the estimate times mult^2; s2: weighted variance with divisor sw

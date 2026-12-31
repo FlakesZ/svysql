@@ -141,7 +141,7 @@ used by the 'survey' package. Not available for replicate weights.
 }
 
 \examples{
-\dontshow{if (requireNamespace("duckdb", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
+\dontshow{if (requireNamespace("duckdb", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 con <- DBI::dbConnect(duckdb::duckdb())
 DBI::dbWriteTable(con, "toy", toy_survey)
 design <- svysql_design(con, "toy", weights = "weight", ids = "town",

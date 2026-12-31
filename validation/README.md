@@ -83,3 +83,71 @@ replicate ratio se          74     1.62e-15          492
 overall maximum: 2.86e-10 
 survey 4.5  duckdb 2.0.1 
 ```
+
+# Differences and quantiles
+
+`diff_quantile.R` does the same for `svysql_diff()` and `svysql_quantile()`, against
+`svyby(covmat = TRUE)` and `svyquantile()`. Two runs, 600 designs asked for in each.
+
+Seed 2026:
+
+```
+quantiles survey could not do: 0 
+pairs survey could not do: 6  quantiles with nobody above: 15 
+[1] '4.5'
+                     worst    n
+tay mean dif  5.836219e-09 1177
+tay mean se   4.887837e-10 1177
+tay total dif 1.608579e-13 1177
+tay total se  1.786681e-15 1177
+tay ratio dif 5.977377e-13 1177
+tay ratio se  2.908034e-13 1177
+tay q est     0.000000e+00 3141
+tay q hi      0.000000e+00 2406
+tay q se      0.000000e+00 1685
+rep mean dif  1.895349e-10   81
+rep mean se   4.679434e-11   81
+rep total dif 2.820601e-15   81
+rep total se  6.671626e-16   81
+rep ratio dif 2.454120e-14   81
+rep ratio se  1.028647e-15   81
+rep q est     0.000000e+00  174
+rep q hi      0.000000e+00  128
+rep q se      0.000000e+00   78
+```
+
+Seed 7:
+
+```
+quantiles survey could not do: 0 
+pairs survey could not do: 0  quantiles with nobody above: 14 
+[1] '4.5'
+                                    worst    n
+tay mean dif                 3.265660e-08 1198
+tay mean se                  1.245281e-10 1198
+tay total dif                1.217547e-13 1198
+tay total se                 3.274164e-15 1198
+tay ratio dif                4.846265e-13 1198
+tay ratio se                 9.161640e-14 1198
+tay q est                    0.000000e+00 3108
+tay q hi                     3.000015e-06 2411
+tay q se                     0.000000e+00 1693
+rep mean dif                 2.064037e-10   49
+rep mean se                  2.667328e-11   49
+rep total dif                1.977749e-14   49
+rep total se                 4.933921e-16   49
+rep ratio dif                1.967453e-14   49
+rep ratio se                 8.179675e-16   49
+rep q est                    0.000000e+00  153
+rep q hi                     0.000000e+00  120
+rep q se                     0.000000e+00   85
+lower limit differs (rounding tie) 1.000000e+00   NA
+```
+
+One domain in design 364 of seed 7 gives other limits, 999992 in svysql and 999995 in
+survey. The standard error of the share is zero there, so the limit of the share is
+exactly the cumulative share of a value, and rounding decides which side it falls on. The
+survey interval does not contain the estimate, 999992. svysql has a tolerance for this.
+
+When nobody is above the quantile, survey gives a standard error of zero and svysql gives
+`NA`. Those cases are counted above and not compared.

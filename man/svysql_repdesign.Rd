@@ -79,7 +79,7 @@ Default factors, for \eqn{R} replicates:\tabular{lll}{
 Always check the survey's documentation: many surveys publish their own factors.
 }
 \examples{
-\dontshow{if (requireNamespace("duckdb", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
+\dontshow{if (requireNamespace("duckdb", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 # Delete-one-town jackknife for one stratum of the made-up survey
 coast <- subset(toy_survey, stratum == "coast")
 for (k in 1:6) {

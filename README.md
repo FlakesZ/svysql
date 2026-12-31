@@ -50,6 +50,13 @@ design <- svysql_design(con, DBI::SQL("read_parquet('survey/*.parquet')"),
 svysql_prop(design, "employed", by = c("state", "sex"), where = "age >= 18")
 ```
 
+Is the difference between two groups more than sampling noise? What is the median?
+
+```r
+svysql_diff(design, "income", between = "sex", by = "state", na_rm = TRUE)
+svysql_quantile(design, "income", probs = c(0.1, 0.5, 0.9), by = "state", na_rm = TRUE)
+```
+
 `where` and `by` define domains. The variance uses the whole design, so clusters without
 domain members still count. Do not filter the data before creating the design.
 
@@ -57,10 +64,10 @@ domain members still count. Do not filter the data before creating the design.
 
 | In | Out |
 |---|---|
-| Mean, total, proportion, ratio | Regression models, quantiles, tests |
+| Mean, total, proportion, ratio, median and other quantiles | Regression models, tests for tables |
 | Strata, one level of clusters, weights, fpc | Variance of later sampling stages |
 | BRR, Fay, JK1, JKn, bootstrap replicates | Creating replicate weights |
-| Many domains, SQL filters | Contrasts and covariances between domains |
+| Many domains, SQL filters, differences between groups | Contrasts of more than two groups, covariance matrices |
 | Single-PSU strata: fail, remove, certainty, adjust, average | Post-stratification, raking, calibration |
 | CI (t or logit), CV, design effect | Two-phase and PPS designs without replacement |
 
@@ -100,7 +107,8 @@ million rows. Run it yourself with `Rscript benchmarks/bench.R`.
 - Tests with values worked out by hand.
 - Tests against survey on its NHANES, California schools and cardiac arrest data.
 - A comparison with survey on hundreds of random designs, in
-  `validation/random_designs.R`, with the results in `validation/README.md`.
+  `validation/random_designs.R` and `validation/diff_quantile.R`, with the results in
+  `validation/README.md`.
 
 The formulas are the standard ones, covered in textbooks such as Särndal, Swensson and
 Wretman (1992) and Wolter (2007). No code was taken from other packages.

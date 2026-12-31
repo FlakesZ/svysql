@@ -1,20 +1,20 @@
 Package: svysql
 Title: Complex Survey Estimates Computed Inside 'DuckDB'
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: 
     person("Walis Martins", "Ribeiro Junior", role = c("aut", "cre", "cph"),
            email = "walismartins71@gmail.com")
-Description: Design-based means, totals, proportions and ratios, with their
-    standard errors, for survey microdata stored in 'DuckDB' or in files that
-    'DuckDB' can read, such as 'Parquet'. The sums run as 'SQL' inside the
-    database and only small tables of totals come back to R, so the microdata
-    never has to fit in memory. Supports stratified and clustered samples with
-    the ultimate cluster variance estimator and finite population correction,
-    as described in Särndal, Swensson and Wretman (1992,
-    ISBN:978-0-387-40620-6), and replicate weights (balanced repeated
-    replication, Fay, jackknife and bootstrap). Domains use the full design, so
-    clusters without any domain member still count in the variance. Many domains
-    are estimated in a single query.
+Description: Design-based means, totals, proportions, ratios, quantiles and
+    differences between groups, with their standard errors, for survey
+    microdata stored in 'DuckDB' or in files that 'DuckDB' can read, such as
+    'Parquet'. The sums run as 'SQL' inside the database and only small tables
+    of totals come back to R, so the microdata never has to fit in memory.
+    Supports stratified and clustered samples with the ultimate cluster
+    variance estimator and finite population correction, as described in
+    Särndal, Swensson and Wretman (1992, ISBN:978-0-387-40620-6), and replicate
+    weights (balanced repeated replication, Fay, jackknife and bootstrap).
+    Domains use the full design, so clusters without any domain member still
+    count in the variance. Many domains are estimated in a single query.
 License: MIT + file LICENSE
 URL: https://github.com/FlakesZ/svysql
 BugReports: https://github.com/FlakesZ/svysql/issues
@@ -28,4 +28,4 @@ Suggests: dbplyr, dplyr, duckdb (>= 1.0.0), knitr, rmarkdown, survey (>= 4.1),
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.1
+Config/roxygen2/version: 8.1.2

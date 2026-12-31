@@ -7,8 +7,8 @@
 \title{svysql: complex survey estimates computed inside 'DuckDB'}
 \description{
 Describe the sample with \code{\link[=svysql_design]{svysql_design()}} or \code{\link[=svysql_repdesign]{svysql_repdesign()}}, then call
-\code{\link[=svysql_mean]{svysql_mean()}}, \code{\link[=svysql_total]{svysql_total()}}, \code{\link[=svysql_prop]{svysql_prop()}} or \code{\link[=svysql_ratio]{svysql_ratio()}}. The
-microdata stays in the database.
+\code{\link[=svysql_mean]{svysql_mean()}}, \code{\link[=svysql_total]{svysql_total()}}, \code{\link[=svysql_prop]{svysql_prop()}}, \code{\link[=svysql_ratio]{svysql_ratio()}},
+\code{\link[=svysql_quantile]{svysql_quantile()}} or \code{\link[=svysql_diff]{svysql_diff()}}. The microdata stays in the database.
 }
 \seealso{
 Useful links:
@@ -20,6 +20,11 @@ Useful links:
 }
 \author{
 \strong{Maintainer}: Walis Martins Ribeiro Junior \email{walismartins71@gmail.com} [copyright holder]
+
+Authors:
+\itemize{
+  \item Walis Martins Ribeiro Junior \email{walismartins71@gmail.com} [copyright holder]
+}
 
 }
 \keyword{internal}

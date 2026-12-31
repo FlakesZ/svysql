@@ -17,7 +17,7 @@ For \code{\link[=svysql_design]{svysql_design()}}, the number of PSUs with posit
 strata that have such PSUs. For \code{\link[=svysql_repdesign]{svysql_repdesign()}}, the value of \code{df}.
 }
 \examples{
-\dontshow{if (requireNamespace("duckdb", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
+\dontshow{if (requireNamespace("duckdb", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 con <- DBI::dbConnect(duckdb::duckdb())
 DBI::dbWriteTable(con, "toy", toy_survey)
 svysql_degf(svysql_design(con, "toy", "weight", ids = "town", strata = "stratum",

@@ -7,3 +7,4 @@
 ^Meta$
 ^validation$
 ^benchmarks$
+^tests/testthat/_problems$

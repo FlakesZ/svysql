@@ -64,6 +64,22 @@ filtered <- svysql_design(
 svysql_total(filtered, "members")[c("estimate", "se", "n")]
 ```
 
+## Differences between groups
+
+Towns have people of every age, so the estimates of two age groups are not independent.
+`svysql_diff()` takes this into account. Do not judge a difference by looking at whether
+two intervals overlap.
+
+```{r}
+svysql_diff(design, "income", between = "age_group", na_rm = TRUE)[1:8]
+```
+
+## Medians and other quantiles
+
+```{r}
+svysql_quantile(design, "income", probs = c(0.25, 0.5, 0.75), by = "stratum", na_rm = TRUE)
+```
+
 ## Missing values
 
 By default a domain with missing values gives `NA`, and `n_missing` tells why. With

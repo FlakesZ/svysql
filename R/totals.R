@@ -32,8 +32,10 @@ stratum_out <- function(h) {
   if (length(h)) sprintf("CAST(%1$s AS VARCHAR) AS %1$s", h)
 }
 
-# y and x are column names; x = NULL means 1; centre = FALSE for totals
-taylor_totals <- function(design, y, x, by, where, centre) {
+# Common table expressions up to one row per domain x PSU (svysql_p), or per row when
+# rows are the PSUs. y and x are column names; x = NULL means 1; centre = FALSE for
+# totals.
+taylor_psus <- function(design, y, x, by, where, centre) {
   con <- design$con
   types <- design$types
   g <- keys_as("g", by)
@@ -84,12 +86,19 @@ taylor_totals <- function(design, y, x, by, where, centre) {
       join_sql("svysql_e", g))
   }
 
+  sprintf("WITH svysql_d AS (%s),\nsvysql_e AS (%s),\nsvysql_p AS (%s)", rows, est, psus)
+}
+
+taylor_totals <- function(design, y, x, by, where, centre) {
+  con <- design$con
+  types <- design$types
+  g <- keys_as("g", by)
+  h <- keys_as("h", design$strata)
   sums <- c("n", "nm", "np", "sw", "swy", "swx", "e2")
   sql <- sprintf(
-    paste("WITH svysql_d AS (%s),\nsvysql_e AS (%s),\nsvysql_p AS (%s),\n",
-          "svysql_f AS (SELECT %s FROM svysql_p GROUP BY ALL)\n",
+    paste("%s,\nsvysql_f AS (SELECT %s FROM svysql_p GROUP BY ALL)\n",
           "SELECT %s FROM svysql_f"),
-    rows, est, psus, to_strata(c(g, h), sums),
+    taylor_psus(design, y, x, by, where, centre), to_strata(c(g, h), sums),
     cols(domain_out_sql(g, by, types), stratum_out(h),
          sprintf("svysql_%s", c(sums, "m", "mp", "s1", "ss"))))
   tidy_totals(run_query(con, sql), by, design)
@@ -276,16 +285,21 @@ tidy_totals <- function(d, by, design) {
   names(dom) <- by
   rownames(dom) <- NULL
   if (!inherits(design, "svysql_repdesign")) {
-    h <- if (length(design$strata)) paste0("h", seq_along(design$strata))
-    d$st <- if (length(h)) match(stratum_key(d[h]), design$st$key) else rep(1L, nrow(d))
-    lost <- is.na(d$st) & !is.na(d$m)
-    if (any(lost)) {
-      stop_("Found strata that were not there when the design was created. ",
-            "Create the design again.")
-    }
+    d$st <- stratum_index(d, design)
   }
   d$dom <- as.integer(d$dom)
   list(domains = dom, rows = d)
+}
+
+# position of each row's stratum in design$st; m is NA in rows that have no stratum
+stratum_index <- function(d, design) {
+  h <- if (length(design$strata)) paste0("h", seq_along(design$strata))
+  st <- if (length(h)) match(stratum_key(d[h]), design$st$key) else rep(1L, nrow(d))
+  if (any(is.na(st) & !is.na(d$m))) {
+    stop_("Found strata that were not there when the design was created. ",
+          "Create the design again.")
+  }
+  st
 }
 
 `%||%` <- function(a, b) if (is.null(a)) b else a

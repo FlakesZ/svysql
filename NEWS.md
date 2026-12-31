@@ -1,3 +1,9 @@
+# svysql 0.2.0
+
+* New `svysql_diff()`: differences between groups in means, totals and ratios, with
+  the covariance of groups that share clusters.
+* New `svysql_quantile()`: medians and other quantiles, with Woodruff intervals.
+
 # svysql 0.1.0
 
 First version.
